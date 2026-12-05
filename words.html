@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UWON ACADEMY · 折页单词</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #172c38;
+    --muted: #49616a;
+    --teal: #12756b;
+    --line: #d8e8e7;
+    font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background: linear-gradient(150deg, #f2faf9, #deeffb);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; }
+  header, main { width: min(1280px, calc(100% - 28px)); margin-inline: auto; }
+  header, .toolbar, .actions, .brand, .modes {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  }
+  header { padding: 18px 0; justify-content: space-between; }
+  .brand { gap: 9px; color: var(--teal); font-weight: 800; }
+  h1 { margin: 24px 0 8px; font-size: clamp(29px, 5vw, 54px); }
+  h2 { margin: 0; font-size: 18px; }
+  p { margin: 0 0 12px; }
+  button, input, textarea { font: inherit; }
+  button {
+    cursor: pointer; border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 11px; background: white; color: var(--teal);
+  }
+  button.primary { background: var(--teal); color: white; border-color: var(--teal); }
+  button:disabled { cursor: wait; opacity: .65; }
+  :is(button, input, textarea):focus-visible { outline: 2px solid #348ec4; outline-offset: 2px; }
+  .paper {
+    background: white; border: 1px solid var(--line); border-radius: 16px;
+    overflow: hidden; margin: 20px 0 36px;
+  }
+  .toolbar { padding: 14px; justify-content: space-between; }
+  .modes { margin: 0; padding: 0; border: 0; }
+  .modes label { cursor: pointer; }
+  #progress { margin: 0; color: var(--teal); font-size: 14px; }
+  #rows { margin: 0; padding: 0; list-style: none; }
+  .head, .row {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
+  }
+  .head { background: #edf7f7; font-size: 14px; font-weight: 700; }
+  .head span, .cell, .number { padding: 12px; border-top: 1px solid var(--line); }
+  .cell { min-width: 0; border-left: 1px dashed var(--line); overflow-wrap: anywhere; }
+  .number { text-align: center; color: var(--muted); font-size: 13px; }
+  .label { display: none; }
+  .word { display: block; margin-bottom: 5px; font: 700 23px Georgia, serif; }
+  .pending, .folded { color: var(--muted); font-size: 13px; }
+  .folded { background: repeating-linear-gradient(135deg, #f5f9f9 0 7px, #eaf1f1 7px 8px); }
+  .active[data-column="1"] { background: #fff8df; }
+  .active[data-column="2"] { background: #eaf5fc; }
+  .active[data-column="3"] { background: #fff2e8; }
+  .active[data-column="4"] { background: #e8f6f3; }
+  .chunks { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 7px; }
+  .chunks span { border-radius: 5px; background: #faecb2; padding: 3px 7px; font-weight: 650; }
+  .answer { display: flex; gap: 5px; margin-top: 7px; }
+  .answer input, textarea {
+    width: 100%; min-width: 0; padding: 8px;
+    border: 1px solid #a1bcc0; border-radius: 8px; background: white;
+  }
+  .answer button { flex-shrink: 0; }
+  .feedback { margin: 6px 0 0; color: #923a19; font-size: 13px; }
+  .feedback:empty { display: none; }
+  .note { display: block; margin: 4px 0 7px; color: var(--muted); font-size: 13px; }
+  .example { font: 700 19px/1.4 Georgia, serif; }
+  dialog { width: min(560px, calc(100% - 24px)); padding: 22px; border: 1px solid var(--line); border-radius: 16px; }
+  dialog::backdrop { background: #172c38a6; }
+  dialog label { display: block; margin: 14px 0 5px; }
+  textarea { resize: vertical; }
+  .actions { margin-top: 12px; justify-content: flex-end; }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  @media (max-width: 820px) {
+    .head { display: none; }
+    .row { grid-template-columns: 34px minmax(0, 1fr); }
+    .number { grid-column: 1; grid-row: 1 / span 5; padding-inline: 4px; }
+    .cell { grid-column: 2; }
+    .cell.pending, .cell.folded { display: none; }
+    .label { display: block; margin-bottom: 5px; color: var(--teal); font-size: 12px; }
+  }
+</style>
+</head>
+
+<body>
+<header>
+  <div class="brand">
+    <svg width="38" height="32" viewBox="0 0 38 32" aria-hidden="true">
+      <path d="M2 14c2 10 8 16 17 16s15-6 17-16c-5 0-9 3-11 7-4 3-8 3-12 0C11 17 7 14 2 14Z" fill="#35aa96"/>
+      <path d="M13 2c-6 5-8 13-3 19 2 3 6 3 8 0-5-4-5-10-3-14 1-2 0-3-2-5Z" fill="#ed7626"/>
+      <path d="M25 2c6 5 8 13 3 19-2 3-6 3-8 0 5-4 5-10 3-14-1-2 0-3 2-5Z" fill="#348ec4"/>
+      <path d="M1 12c1 8 5 12 10 12 3 0 5-1 6-3-5 0-7-3-9-6-2-2-4-3-7-3Z" fill="#f1c431"/>
+    </svg>
+    <span>UWON ACADEMY · 折页单词</span>
+  </div>
+  <button class="primary" id="open-import" type="button">＋ 导入词表</button>
+</header>
+
+<main>
+  <h1>折一折，记住一个词。</h1>
+  <p>听美式读音，照着拆分抄一遍。看到 <strong>ex pen sive</strong>，可以直接输入 <strong>expensive</strong>。</p>
+
+  <section class="paper" aria-labelledby="sheet-title">
+    <div class="toolbar">
+      <h2 id="sheet-title"></h2>
+      <button id="restart" type="button">重新练习</button>
+    </div>
+    <div class="toolbar">
+      <fieldset class="modes">
+        <legend class="sr-only">练习模式</legend>
+        <label><input type="radio" name="mode" value="row" checked> 横向 · 逐词</label>
+        <label><input type="radio" name="mode" value="column"> 纵向 · 逐列</label>
+      </fieldset>
+      <p id="progress" role="status"></p>
+    </div>
+    <div class="head" aria-hidden="true">
+      <span></span><span>01 认识单词</span><span>02 听音抄写</span>
+      <span>03 英译中</span><span>04 中译英</span><span>05 例句</span>
+    </div>
+    <ol id="rows"></ol>
+  </section>
+</main>
+
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <form id="import-form">
+    <h2 id="import-title">导入词表</h2>
+    <label for="word-input">输入英文单词或 UWON Basic 打卡链接</label>
+    <textarea id="word-input" rows="6" required
+      placeholder="expensive apple&#10;https://uwonacademy.github.io/lesson-01/"></textarea>
+    <p class="note">多个单词用空格、换行或逗号分隔。自定义词可以每行填写：英文 | 中文 | 英文例句 | 拆分。</p>
+    <p class="note">例如：computer | 电脑 | My computer is on the desk. | com pu ter</p>
+    <p class="feedback" id="import-feedback" role="status"></p>
+    <div class="actions">
+      <button id="close-import" type="button">取消</button>
+      <button class="primary" type="submit">生成练习表</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+
+const TITLES = ["认识单词", "听音抄写", "英译中", "中译英", "例句"];
+const STORAGE_KEY = "uwon-wordfold-html-v1";
+const WORD_PATTERN = /^[a-z]+(?:[-'][a-z]+)*$/;
+const BASIC_ORIGIN = "https://uwonacademy.github.io";
+
+// 每行：英文 | 中文释义 | 按美式读音划分的拼写组 | 英文例句。
+// 这是抄写用的字母分组。像 expensive 中的 x 对应两个音，
+// 单个字母会横跨实际发音边界，因此保留 ex pen sive 这一拼写分组。
+const LESSON_01 = `
+abandon|放弃，遗弃|a ban don|Never abandon your dreams.
+abroad|在国外，出国|a broad|My sister studies abroad.
+absorb|吸收，吸引|ab sorb|A sponge can absorb water.
+abstract|抽象的，摘要，提取|ab stract|This painting is abstract.
+abundant|大量的，丰富的|a bun dant|Food is abundant here.
+abuse|滥用，虐待|a buse|Do not abuse your power.
+academic|学术的，学院的|ac a dem ic|She won an academic award.
+accelerate|加速，促进|ac cel e rate|The car began to accelerate.
+access|进入，使用，获取|ac cess|I need access to the library.
+accommodation|住宿，适应|ac com mo da tion|We found accommodation near the station.
+accompany|陪伴，伴随|ac com pa ny|Can you accompany me to the shop?
+accomplish|完成，实现|ac com plish|We can accomplish this together.
+accord|一致，协议，给予|ac cord|The two sides signed an accord.
+according|根据，依照|ac cord ing|According to the map, we are close.
+account|账户，解释，说明，占比|ac count|I opened a bank account.
+accumulate|积累，堆积|ac cu mu late|Dust can accumulate under the bed.
+accuse|指控，控告|ac cuse|They might accuse him of cheating.
+accustomed|习惯的，惯常的|ac cus tomed|She is accustomed to cold weather.
+achieve|实现，达到|a chieve|You can achieve your goal.
+acknowledge|承认，致谢|ac know ledge|Please acknowledge your mistake.
+acquaintance|熟人，了解|a cquain tance|He is an old acquaintance of mine.
+acquisition|获得，收购|ac qui si tion|The company announced a new acquisition.
+adapt|适应，改编|a dapt|We can adapt to change.
+adequate|足够的，适当的|ad e quate|We have adequate food for the trip.
+administration|管理，行政|ad min i stra tion|She works in school administration.
+adopt|采用，收养|a dopt|They plan to adopt a dog.
+affection|喜爱，感情|af fec tion|She shows affection for her cat.
+afford|买得起，承担得起|af ford|I cannot afford that jacket.
+agent|代理人，动因|a gent|Ask your travel agent for help.
+aggressive|有进取心的，侵略性的|ag gres sive|The dog became aggressive.
+aim|目标，瞄准|aim|Aim at the center of the target.
+alarm|警报，惊恐，使惊恐|a larm|The fire alarm went off.
+alert|警觉的，使意识到，警报|a lert|Stay alert when you cross the road.
+alliance|联盟，同盟|al li ance|The two countries formed an alliance.
+alloy|合金，混合|al loy|Brass is an alloy of copper and zinc.
+ally|同盟者，联合|al ly|France was an ally in the war.
+alongside|在旁边，与一起|a long side|She sat alongside her brother.
+alter|改变，修改|al ter|We may need to alter the plan.
+alternative|替代方案，替代的|al ter na tive|We need an alternative route.
+amateur|业余爱好者，业余的|am a teur|She is an amateur photographer.
+`;
+
+const EXTRA_WORDS = `
+expensive|昂贵的，贵的，贵，很贵|ex pen sive|This bag is expensive.
+beautiful|美丽的，漂亮的，漂亮，好看|beau ti ful|The garden is beautiful.
+remember|记得，记住，想起|re mem ber|I remember your name.
+together|一起，一同|to geth er|We study together.
+important|重要的，重要，要紧|im por tant|Sleep is important.
+different|不同的，不同，不一样|dif fer ent|We have different plans.
+apple|苹果|ap ple|I eat an apple every day.
+banana|香蕉|ba na na|She peeled a banana.
+book|书，书籍|book|I read a book last night.
+computer|电脑，计算机|com pu ter|My computer is on the desk.
+journey|旅程，旅行，行程|jour ney|The journey took two hours.
+school|学校|school|We walk to school.
+water|水|wa ter|Please drink some water.
+`;
+
+function parseSeed(text) {
+  return text.trim().split("\n").map(line => {
+    const [english, chinese, split, example] = line.split("|");
+    if (split.replace(/\s+/gu, "") !== english) {
+      throw new Error(`内置词表拆分有误：${english}`);
+    }
+    return { english, chinese, split, example };
+  });
+}
+
+const lessonWords = parseSeed(LESSON_01);
+const dictionary = new Map(
+  [...lessonWords, ...parseSeed(EXTRA_WORDS)].map(word => [word.english, word])
+);
+
+const $ = selector => document.querySelector(selector);
+const list = $("#rows");
+const dialog = $("#import-dialog");
+const importForm = $("#import-form");
+const importInput = $("#word-input");
+let mode = "row";
+let title = "Basic · Lesson 01";
+let rows = lessonWords.map(makeRow);
+let importSession = 0;
+
+function emptyPractice() {
+  return { stage: 1, chinese: "" };
+}
+
+function makeRow(word) {
+  return { word, row: emptyPractice(), column: emptyPractice() };
+}
+
+function save() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, title, rows }));
+  } catch {
+    // 浏览器未开放本地存储时，本次仍可正常练习。
+  }
+}
+
+try {
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+  if (saved?.rows?.length && saved.rows.every(item => item.word && item.row && item.column)) {
+    rows = saved.rows;
+    title = saved.title;
+    mode = saved.mode === "column" ? "column" : "row";
+  }
+} catch {
+  // 无法恢复进度时，使用内置 Lesson 01。
+}
+
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function groupStage() {
+  return rows.reduce((stage, row) => Math.min(stage, row.column.stage), 4);
+}
+
+function updateProgress() {
+  const completed = rows.filter(row => row[mode].stage === 4).length;
+  const stage = groupStage();
+
+  if (mode === "row") {
+    $("#progress").textContent = `已完成 ${completed} / ${rows.length} 个单词`;
+  } else if (stage === 4) {
+    $("#progress").textContent = `整组 ${rows.length} 个单词已完成`;
+  } else {
+    const passed = rows.filter(row => row.column.stage > stage).length;
+    $("#progress").textContent = `第 ${stage + 1} 列 · ${TITLES[stage]} · ${passed} / ${rows.length}`;
+  }
+}
+
+let currentUtterance;
+
+// 单文件版使用设备已有的美式英语语音。
+function playWord(word, button) {
+  const speech = window.speechSynthesis;
+  const voice = speech?.getVoices().find(item =>
+    item.lang.replace("_", "-").toLowerCase() === "en-us"
+  );
+  if (!voice) {
+    button.textContent = "设备未提供美式语音";
+    return;
+  }
+
+  speech.cancel();
+  button.textContent = "♪ 美式读音";
+  const utterance = new SpeechSynthesisUtterance(word);
+  currentUtterance = utterance;
+  utterance.voice = voice;
+  utterance.lang = "en-US";
+  utterance.rate = 0.88;
+  utterance.onend = () => {
+    if (currentUtterance === utterance) currentUtterance = null;
+  };
+  utterance.onerror = event => {
+    if (currentUtterance !== utterance) return;
+    currentUtterance = null;
+    if (!["canceled", "interrupted"].includes(event.error)) {
+      button.textContent = "播放失败 · 重试";
+    }
+  };
+  speech.speak(utterance);
+}
+
+window.speechSynthesis?.getVoices();
+
+function meanings(text) {
+  return text.normalize("NFKC")
+    .replace(/\b(?:adj|adv|prep|conj|pron|vt|vi|n|v)\./gi, "")
+    .split(/[、，,；;\/]/u)
+    .map(part => part.replace(/[\s\p{P}]/gu, "").replace(/的$/u, ""))
+    .filter(part => /\p{Script=Han}/u.test(part));
+}
+
+function spellingChunks(word) {
+  // 导入时明确提供的拆分优先。旧进度中的内置词自动使用新版拆分。
+  const split = word.customSplit || dictionary.get(word.english)?.split;
+  if (split) return split.split(" ");
+
+  // 兼容旧版保存过的手动分组。旧版的整词默认值视为待校对。
+  const previous = word.split?.trim().split(/\s+/u) ?? [];
+  return previous.length > 1 && previous.join("") === word.english ? previous : null;
+}
+
+function answerForm(index, column) {
+  const prompt = ["", "连写或分段抄写", "输入中文", "输入英文"][column];
+  const form = node("form");
+  const controls = node("div", "answer");
+  const input = node("input");
+  const feedback = node("p", "feedback");
+  const button = node("button", "primary", "确认");
+
+  input.placeholder = prompt;
+  input.autocomplete = "off";
+  input.autocapitalize = "none";
+  input.spellcheck = false;
+  input.setAttribute("aria-label", `第 ${index + 1} 个单词：${prompt}`);
+  feedback.id = `feedback-${index}`;
+  feedback.setAttribute("role", "status");
+  input.setAttribute("aria-describedby", feedback.id);
+  button.type = "submit";
+
+  controls.append(input, button);
+  form.append(controls, feedback);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    checkAnswer(index, input, feedback);
+  });
+  input.addEventListener("input", () => {
+    feedback.textContent = "";
+    input.removeAttribute("aria-invalid");
+  });
+  return form;
+}
+
+function appendCopyColumn(cell, word, index, active, visibleStage) {
+  const parts = spellingChunks(word);
+  if (parts) {
+    const chunks = node("div", "chunks");
+    chunks.lang = "en-US";
+    for (const part of parts) chunks.append(node("span", "", part));
+    cell.append(chunks);
+    if (parts.length === 1) cell.append(node("small", "note", "单音节"));
+  } else {
+    const english = node("strong", "word", word.english);
+    english.lang = "en-US";
+    cell.append(english, node("small", "note", "拆分待校对"));
+  }
+
+  if (active) {
+    const sound = node("button", "", "♪ 美式读音");
+    sound.type = "button";
+    sound.addEventListener("click", () => playWord(word.english, sound));
+    cell.append(sound, answerForm(index, 1));
+  } else if (mode === "column" && visibleStage === 1) {
+    cell.append(node("small", "note", "已抄写"));
+  }
+}
+
+function drawRow(index, currentGroupStage) {
+  const entry = rows[index];
+  const { word } = entry;
+  const practice = entry[mode];
+  const visibleStage = mode === "column" ? currentGroupStage : practice.stage;
+  const row = node("li", "row");
+  row.append(node("div", "number", index + 1));
+
+  for (let column = 0; column < TITLES.length; column++) {
+    const cell = node("section", "cell");
+    const active = column === practice.stage && column === visibleStage;
+    cell.dataset.column = column;
+    cell.setAttribute("aria-label", TITLES[column]);
+    cell.append(node("strong", "label", TITLES[column]));
+
+    const folded = (column === 0 && visibleStage >= 2) || (column === 1 && visibleStage >= 3);
+    if (folded) {
+      cell.classList.add("folded");
+      cell.append(node("span", "", "已折起"));
+    } else if (column > visibleStage) {
+      cell.classList.add("pending");
+      cell.append(node("span", "", "待展开"));
+    } else {
+      if (active) {
+        cell.classList.add("active");
+        cell.setAttribute("aria-current", "step");
+      }
+
+      switch (column) {
+        case 0: {
+          const english = node("strong", "word", word.english);
+          english.lang = "en-US";
+          cell.append(english, node("span", "", word.chinese));
+          break;
+        }
+        case 1:
+          appendCopyColumn(cell, word, index, active, visibleStage);
+          break;
+        case 2:
+          cell.append(active ? answerForm(index, column) : node("span", "", practice.chinese));
+          break;
+        case 3:
+          if (active) {
+            cell.append(answerForm(index, column));
+          } else {
+            const english = node("strong", "word", word.english);
+            english.lang = "en-US";
+            cell.append(english, node("small", "note", "拼写正确"));
+          }
+          break;
+        case 4: {
+          const example = node("span", "example", word.example);
+          example.lang = "en-US";
+          example.tabIndex = -1;
+          cell.append(example);
+          break;
+        }
+      }
+    }
+
+    row.append(cell);
+  }
+
+  return row;
+}
+
+function drawSheet() {
+  $("#sheet-title").textContent = `${title} · ${rows.length} 个单词`;
+  $(`input[name="mode"][value="${mode}"]`).checked = true;
+  const stage = groupStage();
+  list.replaceChildren(...rows.map((_, index) => drawRow(index, stage)));
+  updateProgress();
+}
+
+function checkAnswer(index, input, feedback) {
+  const entry = rows[index];
+  const practice = entry[mode];
+  const answer = input.value.normalize("NFKC").trim().replace(/’/gu, "'");
+  let error = "";
+
+  if (!answer) {
+    error = "请先填写答案。";
+  } else if (practice.stage === 1) {
+    if (answer.toLowerCase().replace(/\s+/gu, "") !== entry.word.english) {
+      error = "拼写有误，请对照上方再抄一次。";
+    }
+  } else if (practice.stage === 2) {
+    const submitted = meanings(answer);
+    const accepted = meanings(entry.word.chinese);
+    if (!submitted.length || !submitted.every(item => accepted.includes(item))) {
+      error = "没匹配到词表释义，请换一种说法。";
+    } else {
+      practice.chinese = answer;
+    }
+  } else if (answer.toLowerCase() !== entry.word.english) {
+    error = "拼写有误，再试一次。";
+  }
+
+  if (error) {
+    feedback.textContent = error;
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return;
+  }
+
+  const previousGroupStage = groupStage();
+  practice.stage++;
+  const nextGroupStage = groupStage();
+
+  if (mode === "column" && previousGroupStage !== nextGroupStage) {
+    drawSheet();
+    list.querySelector(nextGroupStage === 4 ? ".example" : "input")?.focus();
+  } else {
+    const replacement = drawRow(index, nextGroupStage);
+    list.children[index].replaceWith(replacement);
+
+    if (mode === "row") {
+      replacement.querySelector(practice.stage === 4 ? ".example" : "input")?.focus();
+    } else {
+      const nextRow = Array.from(list.children).slice(index + 1)
+        .find(item => item.querySelector("input"));
+      (nextRow?.querySelector("input") ?? list.querySelector("input"))?.focus();
+    }
+
+    updateProgress();
+  }
+
+  save();
+}
+
+function makeWord(english, chinese, example, split) {
+  english = english.toLowerCase().trim();
+  if (!WORD_PATTERN.test(english)) throw new Error(`请检查英文单词：${english}`);
+
+  const known = dictionary.get(english);
+  const meaning = chinese?.trim() || known?.chinese;
+  if (!meaning || !meanings(meaning).length) {
+    throw new Error(`请为 ${english} 补充中文，例如「${english} | 中文释义」。`);
+  }
+
+  const customSplit = split?.toLowerCase().trim().replace(/\s+/gu, " ") || "";
+  if (customSplit && customSplit.replace(/\s+/gu, "") !== english) {
+    throw new Error(`${english} 的拆分合起来应与英文拼写一致。`);
+  }
+
+  return {
+    english,
+    chinese: meaning,
+    customSplit,
+    example: example?.trim() || known?.example || `Can you spell “${english}”?`
+  };
+}
+
+function loadManual(value) {
+  const words = new Map();
+  for (const line of value.split("\n").map(line => line.trim()).filter(Boolean)) {
+    const entries = line.includes("|")
+      ? [line.split("|").map(part => part.trim())]
+      : line.split(/[\s,，、;；]+/u).filter(Boolean).map(word => [word]);
+
+    for (const entry of entries) {
+      const word = makeWord(...entry);
+      words.set(word.english, word);
+    }
+  }
+
+  if (!words.size) throw new Error("请至少输入一个英文单词。");
+  return { title: "自定义词表", words: [...words.values()] };
+}
+
+async function loadLesson(value) {
+  const url = new URL(value);
+  const match = /^\/lesson-(\d{2})\/?$/.exec(url.pathname);
+  if (url.origin !== BASIC_ORIGIN || !match) {
+    throw new Error("请输入 UWON Academy 的 Basic 课次链接，例如 /lesson-01/。");
+  }
+  const number = match[1];
+  const lessonTitle = `Basic · Lesson ${number}`;
+  if (number === "01") return { title: lessonTitle, words: lessonWords };
+
+  // Lesson 01 已内置。其他课次需要联网，并由原网页允许跨域读取。
+  const response = await fetch(`${BASIC_ORIGIN}/lesson-${number}/`);
+  if (!response.ok) throw new Error("无法读取这节课，请检查链接。");
+
+  const html = await response.text();
+  const source = /\b(?:const|let|var)\s+wordList\s*=\s*\[([\s\S]*?)\]\s*;/.exec(html)?.[1] ?? "";
+  const entries = [...source.matchAll(/\{\s*word:\s*("(?:[^"\\]|\\.)*")\s*,\s*meaning:\s*("(?:[^"\\]|\\.)*")\s*,?\s*\}/g)];
+  if (!entries.length) throw new Error("没有找到可导入的词表。");
+
+  return {
+    title: lessonTitle,
+    words: entries.map(([, english, chinese]) => makeWord(JSON.parse(english), JSON.parse(chinese)))
+  };
+}
+
+$("#open-import").addEventListener("click", () => {
+  importSession++;
+  $("#import-feedback").textContent = "";
+  dialog.showModal();
+  importInput.focus();
+});
+
+$("#close-import").addEventListener("click", () => dialog.close());
+
+importForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = importForm.querySelector('button[type="submit"]');
+  if (submit.disabled) return;
+
+  const session = importSession;
+  const value = importInput.value.normalize("NFKC").replace(/’/gu, "'").trim();
+  const feedback = $("#import-feedback");
+
+  submit.disabled = true;
+  feedback.textContent = "正在整理词表…";
+
+  try {
+    const result = /^https?:\/\//i.test(value) ? await loadLesson(value) : loadManual(value);
+    if (!dialog.open || session !== importSession) return;
+    rows = result.words.map(makeRow);
+    title = result.title;
+    window.speechSynthesis?.cancel();
+    drawSheet();
+    save();
+    dialog.close();
+  } catch (error) {
+    if (session !== importSession) return;
+    feedback.textContent = error instanceof TypeError
+      ? "无法读取链接。请检查网络，或将词表复制到输入框。"
+      : error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelectorAll('input[name="mode"]').forEach(input => {
+  input.addEventListener("change", () => {
+    mode = input.value;
+    window.speechSynthesis?.cancel();
+    drawSheet();
+    save();
+  });
+});
+
+$("#restart").addEventListener("click", () => {
+  for (const row of rows) row[mode] = emptyPractice();
+  window.speechSynthesis?.cancel();
+  drawSheet();
+  save();
+});
+
+drawSheet();
+</script>
+</body>
+</html>
